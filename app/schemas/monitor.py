@@ -6,3 +6,10 @@ class MonitorCreate(BaseModel):
     interval_seconds: int = Field(default = 60,ge=10,le=3600)
 
 
+class MonitorUpdate(BaseModel):
+    name: str | None = None
+    url: HttpUrl | None = None
+    interval_seconds: int | None = Field(default = None,ge=10,le=3600)
+    is_active: bool | None = None
+    
+
