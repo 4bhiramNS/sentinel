@@ -1,9 +1,11 @@
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
 import pytest
 from pydantic import ValidationError
-from app.schemas.monitor import MonitorUpdate
-from app.schemas.monitor import MonitorResponse
-from datetime import datetime, timezone
-from types import SimpleNamespace
+
+from app.schemas.monitor import MonitorResponse, MonitorUpdate
+
 
 @pytest.fixture
 def monitor_data():
@@ -13,8 +15,9 @@ def monitor_data():
         "url": "https://google.com/",
         "interval_seconds": 60,
         "is_active": True,
-        "created_at": datetime.now(timezone.utc)
+        "created_at": datetime.now(UTC),
     }
+
 
 def test_monitor_response(monitor_data):
     response = MonitorResponse(**monitor_data)
@@ -34,34 +37,36 @@ def monitor_response_missing_id(monitor_data):
 
 
 def monitorUpdate_db_compatibility(monitor_data):
-    
-    db_monitor= SimpleNamespace(**monitor_data)
 
-    monitor=MonitorUpdate.model_validate(db_monitor)
+    db_monitor = SimpleNamespace(**monitor_data)
+
+    monitor = MonitorUpdate.model_validate(db_monitor)
     assert monitor.id == db_monitor.id
     assert monitor.name == db_monitor.name
     assert monitor.created_at == db_monitor.created_at
 
-    
-
 
 def test_empty_monitor():
-    monitor= MonitorUpdate()
+    monitor = MonitorUpdate()
     assert monitor.model_dump(exclude_unset=True) == {}
 
+
 def test_valid_interval():
-    monitor= MonitorUpdate(interval_seconds=30)
+    monitor = MonitorUpdate(interval_seconds=30)
     assert monitor.interval_seconds == 30
+
 
 def test_invalid_interval():
     with pytest.raises(ValidationError):
         MonitorUpdate(interval_seconds=5)
+
+
 def test_invalid_url():
     with pytest.raises(ValidationError):
         MonitorUpdate(url="brother")
+
+
 def test_partial_update():
-    monitor= MonitorUpdate(interval_seconds=120)
+    monitor = MonitorUpdate(interval_seconds=120)
     result = monitor.model_dump(exclude_unset=True)
-    assert result =={"interval_seconds": 120}
-
-
+    assert result == {"interval_seconds": 120}

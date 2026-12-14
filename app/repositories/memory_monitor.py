@@ -1,8 +1,7 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 class InMemoryMonitorRepository:
-
     def __init__(self):
         self._monitors: dict[int, dict] = {}
         self._next_id = 1
@@ -12,41 +11,31 @@ class InMemoryMonitorRepository:
             **data,
             "id": self._next_id,
             "is_active": True,
-            "created_at": datetime.now(timezone.utc)
+            "created_at": datetime.now(UTC),
         }
 
         self._monitors[self._next_id] = monitor
         self._next_id += 1
-     
+
         return monitor.copy()
 
     async def get_all(self) -> list[dict]:
-        
-        return [
-            monitor.copy()
-            for monitor in self._monitors.values()
-        ]
+
+        return [monitor.copy() for monitor in self._monitors.values()]
 
     async def get_by_id(self, monitor_id: int) -> dict | None:
         monitor = self._monitors.get(monitor_id)
 
         return monitor.copy() if monitor is not None else None
 
-    async def update(
-        self, monitor_id: int, data: dict
-    ) -> dict | None:
+    async def update(self, monitor_id: int, data: dict) -> dict | None:
 
         monitor = self._monitors.get(monitor_id)
 
         if monitor is None:
             return None
 
-        allowed_fields = {
-            "name",
-            "url",
-            "interval_seconds",
-            "is_active"
-        }
+        allowed_fields = {"name", "url", "interval_seconds", "is_active"}
 
         for key, value in data.items():
             if key not in allowed_fields:
