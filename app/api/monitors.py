@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.dependencies import get_repository
-from app.repositories.memory_monitor import InMemoryMonitorRepository
+from app.repositories.protocols import MonitorRepository
 from app.schemas.monitor import MonitorCreate, MonitorResponse, MonitorUpdate
 
 router = APIRouter(prefix="/monitors", tags=["monitors"])
@@ -10,7 +10,7 @@ router = APIRouter(prefix="/monitors", tags=["monitors"])
 @router.post("", response_model=MonitorResponse, status_code=status.HTTP_201_CREATED)
 async def create_monitor(
     monitor: MonitorCreate,
-    repository: InMemoryMonitorRepository = Depends(get_repository),
+    repository: MonitorRepository = Depends(get_repository),
 ):
     data = monitor.model_dump(mode="json")
     created_monitor = await repository.create(data)
@@ -18,13 +18,13 @@ async def create_monitor(
 
 
 @router.get("", response_model=list[MonitorResponse])
-async def get_monitors(repository: InMemoryMonitorRepository = Depends(get_repository)):
+async def get_monitors(repository: MonitorRepository = Depends(get_repository)):
     return await repository.get_all()
 
 
 @router.get("/{monitor_id}", response_model=MonitorResponse)
 async def get_monitor(
-    monitor_id: int, repository: InMemoryMonitorRepository = Depends(get_repository)
+    monitor_id: int, repository: MonitorRepository = Depends(get_repository)
 ):
     monitor = await repository.get_by_id(monitor_id)
     if monitor is None:
@@ -37,7 +37,7 @@ async def get_monitor(
 
 @router.delete("/{monitor_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_monitor(
-    monitor_id: int, repository: InMemoryMonitorRepository = Depends(get_repository)
+    monitor_id: int, repository: MonitorRepository = Depends(get_repository)
 ):
     monitor = await repository.get_by_id(monitor_id)
     if monitor is None:
@@ -52,7 +52,7 @@ async def delete_monitor(
 async def update_monitor(
     monitor_id: int,
     monitor: MonitorUpdate,
-    repository: InMemoryMonitorRepository = Depends(get_repository),
+    repository: MonitorRepository = Depends(get_repository),
 ):
 
     data = monitor.model_dump(exclude_unset=True, mode="json")
