@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 load_dotenv()
 
-DATABASE_URL=URL.create(
+DATABASE_URL = URL.create(
     drivername="postgresql+psycopg",
     username=os.getenv("DB_USER"),
     host=os.getenv("DB_HOST"),
@@ -15,13 +15,13 @@ DATABASE_URL=URL.create(
     database=os.getenv("DB_NAME"),
 )
 
-engine=create_async_engine(
+engine = create_async_engine(
     DATABASE_URL,
     echo=False,
     pool_pre_ping=True,
 )
 
-SessionFactory=async_sessionmaker(
+SessionFactory = async_sessionmaker(
     bind=engine,
     expire_on_commit=False,
 )

@@ -5,7 +5,6 @@ from app.models.monitor import Monitor
 
 
 class SQLAlchemyMonitorRepository:
-
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -22,9 +21,7 @@ class SQLAlchemyMonitorRepository:
 
     async def get_all(self) -> list[Monitor]:
 
-        result = await self.session.scalars(
-            select(Monitor).order_by(Monitor.id)
-        )
+        result = await self.session.scalars(select(Monitor).order_by(Monitor.id))
 
         return list(result.all())
 
@@ -51,7 +48,6 @@ class SQLAlchemyMonitorRepository:
         }
 
         for key, value in data.items():
-
             if key not in allowed_fields:
                 raise ValueError(f"Cannot update field: {key}")
 
