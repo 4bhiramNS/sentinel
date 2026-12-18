@@ -18,9 +18,7 @@ from app.models.monitor import Monitor
 
 
 # Always use the separate test database.
-TEST_DATABASE_URL = DATABASE_URL.set(
-    database="sentinel_test"
-)
+TEST_DATABASE_URL = DATABASE_URL.set(database="sentinel_test")
 
 if TEST_DATABASE_URL.database != "sentinel_test":
     raise RuntimeError("Unsafe test database configuration")
@@ -47,12 +45,9 @@ async def override_get_db_session():
 
 async def run_monitor_crud_test():
 
-    app.dependency_overrides[get_db_session] = (
-        override_get_db_session
-    )
+    app.dependency_overrides[get_db_session] = override_get_db_session
 
     try:
-
         # Start with an empty test table.
         async with TestSessionFactory() as session:
             await session.execute(delete(Monitor))
@@ -65,7 +60,6 @@ async def run_monitor_crud_test():
             transport=transport,
             base_url="http://test",
         ) as client:
-
             # CREATE
             response = await client.post(
                 "/monitors",
@@ -91,9 +85,7 @@ async def run_monitor_crud_test():
             assert len(response.json()) == 1
 
             # READ ONE
-            response = await client.get(
-                f"/monitors/{monitor_id}"
-            )
+            response = await client.get(f"/monitors/{monitor_id}")
 
             assert response.status_code == 200
 
@@ -107,16 +99,12 @@ async def run_monitor_crud_test():
             assert response.json()["interval_seconds"] == 120
 
             # DELETE
-            response = await client.delete(
-                f"/monitors/{monitor_id}"
-            )
+            response = await client.delete(f"/monitors/{monitor_id}")
 
             assert response.status_code == 204
 
             # VERIFY DELETION
-            response = await client.get(
-                f"/monitors/{monitor_id}"
-            )
+            response = await client.get(f"/monitors/{monitor_id}")
 
             assert response.status_code == 404
 
@@ -126,7 +114,6 @@ async def run_monitor_crud_test():
             assert response.json() == []
 
     finally:
-
         app.dependency_overrides.pop(
             get_db_session,
             None,
@@ -144,7 +131,5 @@ def test_monitor_crud_with_postgresql():
 
     asyncio.run(
         run_monitor_crud_test(),
-        loop_factory=lambda: asyncio.SelectorEventLoop(
-            selectors.SelectSelector()
-        ),
+        loop_factory=lambda: asyncio.SelectorEventLoop(selectors.SelectSelector()),
     )
