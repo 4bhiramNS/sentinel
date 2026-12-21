@@ -11,11 +11,17 @@ from sqlalchemy import (
 )
 
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
 
 class Monitor(Base):
+    check_results: Mapped[list["CheckResultModel"]] = relationship(
+    back_populates="monitor",
+    cascade="all, delete-orphan",
+    passive_deletes=True,
+    )
     __tablename__ = "monitors"
     __table_args__ = (
         CheckConstraint(
