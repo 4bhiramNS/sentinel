@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from app.database.connection import DATABASE_URL
 from app.database.base import Base
 from app.models.monitor import Monitor
+from app.models.check_result import CheckResultModel
 
 
 # Alembic configuration
