@@ -1,6 +1,7 @@
 
 import asyncio
 import logging
+from time import monotonic
 
 import httpx
 
@@ -17,17 +18,26 @@ logger = logging.getLogger(__name__)
 
 
 class MonitoringScheduler:
+    REFRESH_INTERVAL = 5
 
     def __init__(self):
         self._task: asyncio.Task | None = None
         self._stop_event: asyncio.Event | None = None
         self._client: httpx.AsyncClient | None = None
 
+        # monitor_id -> (url, interval_seconds, next_run_time)
+        self._schedule: dict[int, tuple[str, int, float]] = {}
+
+        # monitor_id -> currently running check task
+        self._running_checks: dict[int, asyncio.Task] = {}
+
     async def start(self):
         if self._task is not None and not self._task.done():
             return
 
         self._stop_event = asyncio.Event()
+        self._schedule.clear()
+        self._running_checks.clear()
 
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(10.0)
@@ -49,43 +59,131 @@ class MonitoringScheduler:
             self._client = None
 
         self._stop_event = None
+        self._schedule.clear()
+        self._running_checks.clear()
 
         logger.info("Monitoring scheduler stopped")
 
     async def _run(self):
-        while self._stop_event is not None and not self._stop_event.is_set():
-            try:
-                await self._check_all_monitors()
-            except Exception:
-                logger.exception("Scheduler cycle failed")
+        next_refresh = 0.0
 
-            if self._stop_event is None or self._stop_event.is_set():
-                break
+        try:
+            while (
+                self._stop_event is not None
+                and not self._stop_event.is_set()
+            ):
+                now = monotonic()
 
-            try:
-                await asyncio.wait_for(
-                    self._stop_event.wait(),
-                    timeout=5,
+                # Remove completed check tasks.
+                completed_ids = [
+                    monitor_id
+                    for monitor_id, task in self._running_checks.items()
+                    if task.done()
+                ]
+
+                for monitor_id in completed_ids:
+                    self._running_checks.pop(monitor_id)
+
+                # Refresh monitor configuration periodically.
+                if now >= next_refresh:
+                    try:
+                        await self._refresh_monitors()
+                    except Exception:
+                        logger.exception(
+                            "Failed to refresh monitor configuration"
+                        )
+
+                    next_refresh = monotonic() + self.REFRESH_INTERVAL
+
+                now = monotonic()
+
+                # Start checks whose scheduled time has arrived.
+                for monitor_id, (url, interval, next_run) in list(
+                    self._schedule.items()
+                ):
+                    if (
+                        now >= next_run
+                        and monitor_id not in self._running_checks
+                    ):
+                        task = asyncio.create_task(
+                            self._check_monitor(monitor_id, url)
+                        )
+
+                        self._running_checks[monitor_id] = task
+
+                        self._schedule[monitor_id] = (
+                            url,
+                            interval,
+                            now + interval,
+                        )
+
+                # Sleep until the next check, configuration refresh,
+                # or shutdown signal.
+                wait_time = min(
+                    1.0,
+                    max(0.1, next_refresh - monotonic()),
                 )
-            except asyncio.TimeoutError:
-                pass
 
-    async def _check_all_monitors(self):
+                for _, _, next_run in self._schedule.values():
+                    wait_time = min(
+                        wait_time,
+                        max(0.1, next_run - monotonic()),
+                    )
+
+                try:
+                    await asyncio.wait_for(
+                        self._stop_event.wait(),
+                        timeout=wait_time,
+                    )
+                except asyncio.TimeoutError:
+                    pass
+
+        finally:
+            # Allow in-progress checks to finish before shutting down.
+            if self._running_checks:
+                await asyncio.gather(
+                    *self._running_checks.values(),
+                    return_exceptions=True,
+                )
+
+            self._running_checks.clear()
+
+    async def _refresh_monitors(self):
         async with SessionFactory() as session:
-            monitor_repository = SQLAlchemyMonitorRepository(session)
-            monitors = await monitor_repository.get_all()
+            repository = SQLAlchemyMonitorRepository(session)
+            monitors = await repository.get_all()
 
-        if not monitors:
-            return
+        now = monotonic()
+        active_ids = set()
 
-        await asyncio.gather(
-            *[
-                self._check_monitor(monitor.id, str(monitor.url))
-                for monitor in monitors
-                if monitor.is_active
-            ],
-            return_exceptions=True,
-        )
+        for monitor in monitors:
+            if not monitor.is_active:
+                continue
+
+            monitor_id = monitor.id
+            url = str(monitor.url)
+            interval = monitor.interval_seconds
+
+            active_ids.add(monitor_id)
+
+            existing = self._schedule.get(monitor_id)
+
+            # New monitors or changed configurations are checked promptly.
+            if (
+                existing is None
+                or existing[0] != url
+                or existing[1] != interval
+            ):
+                self._schedule[monitor_id] = (
+                    url,
+                    interval,
+                    now,
+                )
+
+        # Remove deleted or inactive monitors from the schedule.
+        for monitor_id in list(self._schedule):
+            if monitor_id not in active_ids:
+                self._schedule.pop(monitor_id)
 
     async def _check_monitor(self, monitor_id: int, url: str):
         if self._client is None:
@@ -101,6 +199,12 @@ class MonitoringScheduler:
                     client=self._client,
                     repository=repository,
                 )
+
+                logger.info(
+                    "Successfully completed check for monitor %s",
+                    monitor_id,
+                )
+
             except Exception:
                 logger.exception(
                     "Failed to check monitor %s",
