@@ -1,5 +1,7 @@
+
 from datetime import datetime
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CheckResult(BaseModel):
@@ -9,3 +11,9 @@ class CheckResult(BaseModel):
     is_success: bool
     error_message: str | None = None
     checked_at: datetime
+
+
+class CheckResultResponse(CheckResult):
+    id: int
+
+    model_config = ConfigDict(from_attributes=True)
